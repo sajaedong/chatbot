@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script>if(location.protocol==='file:')location.replace('http://127.0.0.1:8000/');</script>
+<title>학생 상담 봇</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#eef2f7;color:#172033}
+main{display:grid;grid-template-columns:minmax(265px,1fr) minmax(320px,2fr);gap:20px;max-width:1120px;min-height:100vh;margin:auto;padding:20px;align-items:start}
+section{background:#fff;border-radius:16px;padding:20px;box-shadow:0 4px 18px #0001;min-width:0}
+.left,.right{display:flex;flex-direction:column}.right{height:calc(100vh - 40px);min-height:530px;position:sticky;top:20px}
+h1,h2{margin:0 0 14px}label{font-weight:600;font-size:.9rem;margin-bottom:10px}
+input,textarea,button{font:inherit}input,textarea{width:100%;min-width:0;padding:10px;border:1px solid #ccd4e0;border-radius:8px;margin-top:5px}textarea{min-height:78px;resize:vertical}
+button{border:0;border-radius:8px;padding:10px 14px;background:#2563eb;color:#fff;cursor:pointer}button:hover{background:#1d4ed8}button:disabled{opacity:.55;cursor:not-allowed}
+.lookup,.compose,.actions{display:flex;gap:8px}.lookup button,.compose button{white-space:nowrap}.lookup button{margin-top:5px}.compose input{margin:0}.actions{flex-wrap:wrap;margin:8px 0}
+.status{min-height:20px;color:#475569;font-size:.88rem;margin:8px 0;overflow-wrap:anywhere}.save{background:#334155}
+#chat{flex:1;overflow-y:auto;border:1px solid #dde3ec;border-radius:10px;padding:14px;margin-bottom:10px;background:#f8fafc}
+.msg{max-width:90%;padding:10px 12px;border-radius:12px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}
+.user{margin-left:auto;background:#2563eb;color:#fff}.bot{background:#e9edf4}.error{background:#fee2e2;color:#821e1e}
+.quick{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.quick button,.secondary{background:#e8efff;color:#194ca8}.quick button:hover,.secondary:hover{background:#d7e5ff}
+#progressPanel{padding:9px 12px;background:#eef4ff;border-radius:8px;margin-bottom:10px}progress{display:block;width:100%;height:12px;accent-color:#2563eb;margin-top:3px}
+details{margin:10px 0;padding:10px;border:1px solid #dde3ec;border-radius:8px}summary{cursor:pointer;font-weight:600}details p{font-size:.85rem;margin:6px 0;color:#475569}.actions button{font-size:.85rem}
+[hidden]{display:none!important}
+@media(max-width:760px){main{grid-template-columns:1fr}.right{position:static;min-height:560px;height:80vh}}
+</style>
+</head>
+<body>
+<main>
+<section class="left">
+<h1>학생 상담 프로필</h1>
+<label for="studentId">학번</label><div class="lookup"><input id="studentId" autocomplete="off" maxlength="40" placeholder="예: 30101"><button id="lookup">조회</button></div>
+<label>이름<input id="name" autocomplete="off" maxlength="80" placeholder="예: 홍길동"></label>
+<label>희망 학과<input id="major" autocomplete="off" placeholder="예: 컴퓨터공학"></label>
+<label>강점 과목<input id="strong" autocomplete="off" placeholder="예: 수학, 정보"></label>
+<label>세특/동아리 키워드<textarea id="activity" autocomplete="off" placeholder="활동과 키워드를 입력하세요"></textarea></label>
+<label>현재 고민<textarea id="concern" autocomplete="off" placeholder="현재 고민을 입력하세요"></textarea></label>
+<button id="saveProfile">프로필 파일 저장</button>
+<div id="status" class="status" role="status"></div>
+<details id="cloudDetails">
+<summary>클라우드 상담 기록</summary>
+<p id="cloudState" class="status" role="status"></p>
+<form id="cloudAuth" hidden>
+<label>이메일<input id="email" type="email" autocomplete="username" required></label>
+<label>비밀번호<input id="password" type="password" autocomplete="current-password" minlength="8" required></label>
+<div class="actions"><button id="login">로그인</button><button class="secondary" id="signup" type="button">가입 및 인증 메일</button><button class="secondary" id="verify" type="button">인증 메일 다시 보내기</button></div>
+</form>
+<div id="cloudActions" class="actions" hidden><button id="importLocal" class="secondary">이 학번의 로컬 기록 올리기</button><button id="logout" class="secondary">로그아웃</button></div>
+<div id="cloudRetry" class="actions" hidden><button id="retryCloud">저장 다시 시도</button></div>
+</details>
+<div class="actions"><button id="download" class="save">상담 기록 텍스트 저장</button><button id="exitSession" class="secondary">상담 종료</button></div>
+</section>
+<section class="right">
+<h2>AI 상담 채팅</h2>
+<div id="chat" role="log" aria-live="polite"></div>
+<div id="progressPanel" hidden><div id="progressText" role="status"></div><progress id="progressBar" max="100" value="0" aria-label="답변 예상 진행률"></progress></div>
+<div class="quick">
+<button data-q="세특 작성에 활용할 수 있는 활동과 표현을 추천해줘">세특 추천</button>
+<button data-q="희망 학과에 맞는 면접 질문을 만들어줘">면접 질문</button>
+<button data-q="내 관심사에 맞는 독서 추천을 해줘">독서 추천</button>
+</div>
+<form id="form" class="compose">
+<input id="question" aria-label="질문을 입력하세요" placeholder="질문을 입력하세요" maxlength="4000" autocomplete="off" required>
+<button id="send">전송</button>
+</form>
+</section>
+</main>
+<script src="/counsel_cloud.js"></script>
+<script>
+const $=id=>document.getElementById(id),chat=$('chat'),statusEl=$('status');
+const cloud = globalThis.makeCounselCloud ? counselCloud : {configured:false,signedIn:false};
+const ids=['studentId','name','major','strong','activity','concern'];
+const keys=['studentId','name','desiredMajor','strongSubjects','activityKeywords','concern'];
+const profile=()=>Object.fromEntries(keys.map((key,i)=>[key,$(ids[i]).value.trim()]));
+const quick=[...document.querySelectorAll('[data-q]')];
+let busy=false, loading=false, authBusy=false, pending=null, profileBusy=false, viewVersion=0;
+let leaving=false, activeAnswer=null;
+
+function add(text,type){const d=document.createElement('div');d.className='msg '+type;d.textContent=text;chat.append(d);chat.scrollTop=chat.scrollHeight;return d}
+function render(rows){chat.replaceChildren(); for(const x of rows){if(x.question && x.answer){add(x.question,'user');add(x.answer,'bot')}}}
+function progress(value,message){$('progressPanel').hidden=false;$('progressBar').value=value;$('progressText').textContent=message}
+function controls(){
+  const locked=busy||loading||authBusy;
+  [...quick,$('send'),$('question')].forEach(x=>x.disabled=locked||!!pending);
+  [...ids.map($),$('lookup')].forEach(x=>x.disabled=locked||!!pending);
+  $('saveProfile').disabled=locked||profileBusy;
+  $('cloudAuth').hidden=!cloud.configured||cloud.signedIn;
+  $('cloudActions').hidden=!cloud.signedIn;
+  $('cloudRetry').hidden=!pending;
+  ['login','signup','verify','logout','importLocal'].forEach(id=>$(id).disabled=locked||!!pending);
+  $('retryCloud').disabled=locked;
+}
+async function readJSON(path,options={}){
+  const response=await fetch(path,{cache:'no-store',...options});
+  const data=await response.json().catch(()=>null);
+  if(!response.ok||data===null)throw Error(data?.error||('요청 실패 (HTTP '+response.status+')'));
+  return data;
+}
+function localURL(p){return '/api/history?'+new URLSearchParams({studentId:p.studentId,name:p.name})}
+async function lookup(show=true){
+  const p=profile();
+  if(!p.studentId||(!cloud.signedIn&&!p.name)){if(show)statusEl.textContent='학번과 이름을 입력해 주세요. 클라우드 조회는 로그인 후 학번만 입력하면 됩니다.';return}
+  const version=++viewVersion;
+  try{
+    const fromCloud=cloud.signedIn;
+    const rows=fromCloud?await cloud.list(p.studentId):await readJSON(localURL(p));
+    if(leaving||version!==viewVersion)return;
+    render(rows);
+    if(!fromCloud && show && ids.slice(2).every(id=>!$(id).value)){
+      const saved=await readJSON('/api/profile?'+new URLSearchParams({studentId:p.studentId,name:p.name})).catch(()=>null);
+      if(leaving||version!==viewVersion)return;
+      if(saved?.studentId===p.studentId && saved?.name===p.name && ids.slice(2).every(id=>!$(id).value)){
+        ids.slice(2).forEach((id,i)=>{$(id).value=typeof saved[keys[i+2]]==='string'?saved[keys[i+2]]:''});
+      }
+    }
+    if(show)statusEl.textContent=rows.length?(cloud.signedIn?'클라우드':'로컬')+' 상담 기록을 불러왔습니다.':'해당 학번의 상담 기록이 없습니다.';
+  }catch(e){if(version===viewVersion)statusEl.textContent='상담 기록 조회 실패: '+e.message}
+}
+function startSession(){
+  [...ids,'email','password','question'].forEach(id=>{$(id).value=''});
+  render([]);$('progressPanel').hidden=true;
+  $('cloudState').textContent=cloud.configured?'로그인하면 학번으로 클라우드 기록을 조회합니다.':'Firebase 연결 전입니다. 현재 기록은 이 PC에만 저장됩니다.';
+  statusEl.textContent='새 상담입니다. 저장한 로컬 기록을 보려면 학번과 이름을 입력하고 조회하세요.';
+  controls();
+}
+function leaveSession(){
+  if(leaving)return;
+  leaving=true;viewVersion++;activeAnswer?.abort();cloud.signOut?.();pending=null;
+  startSession();$('cloudDetails').open=false;
+}
+window.addEventListener('pagehide',leaveSession);
+window.addEventListener('pageshow',event=>{
+  if(event.persisted||leaving)location.reload();
+  else startSession();
+});
+function endSession(){
+  if(pending&&!confirm('아직 클라우드에 저장되지 않은 답변이 있습니다. 상담을 종료할까요?'))return;
+  leaveSession();location.reload();
+}
+$('exitSession').onclick=endSession;
+$('lookup').onclick=()=>lookup();
+for(const id of ['studentId','name']) $(id).oninput=()=>{viewVersion++;ids.slice(2).forEach(key=>{$(key).value=''});chat.replaceChildren();$('progressPanel').hidden=true;statusEl.textContent=''};
+$('saveProfile').onclick=async()=>{
+  profileBusy=true;controls();
+  try{
+    await readJSON('/api/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(profile())});
+    statusEl.textContent='프로필을 이 PC에 저장했습니다.';
+  }catch(e){statusEl.textContent='프로필 저장 실패: '+e.message}
+  finally{profileBusy=false;controls()}
+};
+
+async function ask(q){
+  q=q.trim(); if(!q||busy||loading||authBusy||pending||leaving)return;
+  const p=profile(); if(!p.studentId||!p.name){statusEl.textContent='학번과 이름을 모두 입력해 주세요.';return}
+  if(cloud.signedIn&&!/^[A-Za-z0-9_-]{1,40}$/.test(p.studentId)){statusEl.textContent='학번은 영문, 숫자, 하이픈, 밑줄로 입력해 주세요.';return}
+  const useCloud=cloud.signedIn;
+  viewVersion++;busy=true;controls();$('question').value='';statusEl.textContent='';
+  chat.setAttribute('aria-busy','true');add(q,'user');const bubble=add('답변을 준비하는 중…','bot');
+  progress(0,'답변 준비 중 · 예상 0%');
+  let answer='',entry=null;
+  const requestController=new AbortController();activeAnswer=requestController;
+  try{
+    const r=await fetch('/api/counsel',{method:'POST',signal:requestController.signal,headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({studentId:p.studentId,name:p.name,profile:p,question:q,stream:true,storage:useCloud?'cloud':'local'})});
+    if(!r.ok){const data=await r.json().catch(()=>({}));throw Error(data.error||'상담 요청 실패')}
+    if(!r.body||!r.headers.get('content-type')?.includes('application/x-ndjson'))throw Error('VS Code에서 최신 상담 서버를 다시 실행해 주세요.');
+    const reader=r.body.getReader(),decoder=new TextDecoder();let buffer='';
+    function row(line){
+      if(!line.trim())return;
+      const msg=JSON.parse(line);
+      if(msg.type==='error')throw Error(msg.error);
+      if(msg.type==='delta'){
+        answer+=msg.text;bubble.textContent=answer;chat.scrollTop=chat.scrollHeight;
+        progress(msg.progress,'답변 작성 중 · 예상 '+msg.progress+'%');
+      }
+      if(msg.type==='done')entry=msg.entry;
+    }
+    try{
+      while(true){
+        const {done,value}=await reader.read();
+        if(done)break;
+        buffer+=decoder.decode(value,{stream:true});
+        let end;
+        while((end=buffer.indexOf('\n'))!==-1){row(buffer.slice(0,end));buffer=buffer.slice(end+1)}
+      }
+      row(buffer+decoder.decode());
+    }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+    if(leaving)return;
+    if(!entry?.answer)throw Error('답변이 끝나기 전에 연결이 끊겼습니다.');
+    bubble.textContent=entry.answer;progress(100,'답변 완성 · 100%');
+    if(entry.warning)statusEl.textContent=entry.warning;
+    if(useCloud){pending={studentId:p.studentId,entry,id:crypto.randomUUID()};await saveCloud()}
+    else if(!entry.warning)statusEl.textContent='상담 기록을 이 PC에 저장했습니다.';
+  }catch(e){if(leaving)return;bubble.textContent=answer?answer+'\n\n[답변 중단: '+e.message+']':'오류: '+e.message;bubble.classList.add('error');progress($('progressBar').value,'답변 중단')}
+  finally{if(activeAnswer===requestController)activeAnswer=null;chat.setAttribute('aria-busy','false');busy=false;if(!leaving)controls()}
+}
+async function saveCloud(){
+  if(!pending)return;
+  $('cloudState').textContent='클라우드에 상담 기록을 저장하는 중…';
+  try{await cloud.write(pending.studentId,pending.entry,pending.id);pending=null;$('cloudState').textContent='클라우드에 저장했습니다.';statusEl.textContent='상담 기록을 클라우드에 저장했습니다.'}
+  catch(e){$('cloudDetails').open=true;$('cloudState').textContent='클라우드 저장 실패: '+e.message+' 탭을 닫기 전에 다시 시도하거나 텍스트로 저장하세요.';statusEl.textContent='답변은 완료됐지만 클라우드에 아직 저장되지 않았습니다.'}
+}
+$('retryCloud').onclick=async()=>{authBusy=true;controls();try{await saveCloud()}finally{authBusy=false;controls()}};
+$('cloudAuth').onsubmit=e=>{e.preventDefault();authenticate('login')};
+$('signup').onclick=()=>authenticate('signup');$('verify').onclick=()=>authenticate('verify');
+async function authenticate(action){
+  if(!cloud.configured||busy||authBusy||!$('cloudAuth').reportValidity())return;
+  authBusy=true;controls();
+  const email=$('email').value.trim(),password=$('password').value;$('password').value='';
+  $('cloudState').textContent='Firebase에 연결하는 중…';
+  try{
+    if(action==='login'){
+      await cloud.signIn(email,password);if(leaving){cloud.signOut();return}
+      viewVersion++;render([]);$('progressPanel').hidden=true;
+      $('cloudState').textContent='클라우드 로그인 완료. 학번을 입력하고 조회하세요.';
+    }else{await cloud.verification(email,password,action==='signup');$('cloudState').textContent='인증 메일을 보냈습니다. 이메일을 인증한 뒤 로그인하세요.'}
+  }catch(e){$('cloudState').textContent=e.message}
+  finally{authBusy=false;controls()}
+}
+$('logout').onclick=endSession;
+$('importLocal').onclick=async()=>{
+  if(!cloud.signedIn||busy||authBusy)return;
+  const p=profile();if(!p.studentId||!p.name){$('cloudState').textContent='로컬 기록을 올리려면 기존 학번과 이름을 입력해 주세요.';return}
+  if(!confirm('이 학번과 이름에 맞는 기존 상담 내용만 로그인한 계정의 클라우드에 복사할까요?'))return;
+  authBusy=true;controls();let count=0;
+  try{
+    const rows=await readJSON(localURL(p));
+    for(const entry of rows.filter(x=>x.question&&x.answer&&Number.isFinite(x.timestamp))){
+      const bytes=new TextEncoder().encode(JSON.stringify([entry.timestamp,entry.question,entry.answer]));
+      const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+      await cloud.write(p.studentId,entry,'local-'+hash);count++;
+    }
+    $('cloudState').textContent=count?'로컬 상담 '+count+'건을 클라우드에 복사했습니다.':'복사할 로컬 상담 기록이 없습니다.';await lookup(false);
+  }catch(e){$('cloudState').textContent='기록 복사 중단 ('+count+'건 저장): '+e.message}
+  finally{authBusy=false;controls()}
+};
+$('form').onsubmit=e=>{e.preventDefault();ask($('question').value)};
+quick.forEach(b=>b.onclick=()=>ask(b.dataset.q));
+$('download').onclick=()=>{
+  const text=[...chat.querySelectorAll('.msg')].map(x=>(x.classList.contains('user')?'사용자: ':'봇: ')+x.textContent).join('\n\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));a.download='counsel_history.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+startSession();
+</script>
+</body>
+</html>

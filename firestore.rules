@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /counselUsers/{uid}/students/{studentId}/entries/{entryId} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid
+          && request.auth.token.email_verified == true
+          && studentId.matches('^[A-Za-z0-9_-]{1,40}$');
+      }
+      function valid() {
+        let d = request.resource.data;
+        return d.keys().hasAll(['question', 'answer', 'savedAt'])
+          && d.keys().hasOnly(['question', 'answer', 'savedAt'])
+          && d.question is string && d.question.size() > 0 && d.question.size() <= 4000
+          && d.answer is string && d.answer.size() > 0 && d.answer.size() <= 16000
+          && d.savedAt is timestamp;
+      }
+      allow read: if owner();
+      allow create, update: if owner() && valid();
+    }
+  }
+}
