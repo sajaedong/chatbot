@@ -86,6 +86,7 @@ def stream_openrouter(
                 detail or f"OpenRouter 요청 실패 (HTTP {response.status_code})"
             )
 
+        response.encoding = "utf-8"  # SSE is UTF-8, even without a charset header.
         for raw_line in response.iter_lines(decode_unicode=True):
             if not raw_line or not raw_line.startswith("data:"):
                 continue
