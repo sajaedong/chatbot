@@ -3,4 +3,7 @@
 /counsel_history.json
 /.env
 /.env.local
+/.streamlit/secrets.toml
+/.venv/
 __pycache__/
+*.py[cod]
