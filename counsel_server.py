@@ -210,5 +210,16 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == '__main__':
-    print(f'학생 상담 봇: http://127.0.0.1:{PORT}/', flush=True)
-    ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()
+    # Streamlit Cloud starts this file as a script; local Python runs the HTTP server.
+    try:
+        from streamlit.runtime import exists as streamlit_running
+    except ImportError:
+        def streamlit_running():
+            return False
+
+    if streamlit_running():
+        from app import main
+        main()
+    else:
+        print(f'학생 상담 봇: http://127.0.0.1:{PORT}/', flush=True)
+        ThreadingHTTPServer(('127.0.0.1', PORT), Handler).serve_forever()
